@@ -63,7 +63,10 @@ jobs:
           blk = t[start:k + 1]
           print(blk)
           assert 'status = "okay"' in blk, 'FAIL: modem node is not enabled'
-          assert 'firmware-name = "mba.mbn", "modem.mdt"' in blk, \
+          # dtc decompiles a string list as "mba.mbn\\0modem.mdt", not as two
+          # quoted strings, so compare the names inside the property line
+          fw = [l for l in blk.splitlines() if 'firmware-name' in l]
+          assert fw and 'mba.mbn' in fw[0] and 'modem.mdt' in fw[0], \
               'FAIL: firmware-name is not the jasmine pair'
           print('ok: modem node present, enabled, firmware names inherited from jasmine')
           EOF
