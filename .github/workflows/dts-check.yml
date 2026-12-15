@@ -44,6 +44,30 @@ jobs:
           echo '--- nodes:'
           grep -cE '^\s+[a-z0-9@_-]+ \{' wayne.dts || true
 
+      - name: The modem node must be enabled, with jasmine's firmware names
+        run: |
+          python3 - <<'EOF'
+          t = open('wayne.dts').read()
+          i = t.find('remoteproc@4080000')
+          assert i > 0, 'FAIL: no remoteproc@4080000 node in the built DTB'
+          start = t.rfind('\n', 0, i)
+          depth, k = 0, t.find('{', i)
+          while k < len(t):
+              if t[k] == '{':
+                  depth += 1
+              elif t[k] == '}':
+                  depth -= 1
+                  if depth == 0:
+                      break
+              k += 1
+          blk = t[start:k + 1]
+          print(blk)
+          assert 'status = "okay"' in blk, 'FAIL: modem node is not enabled'
+          assert 'firmware-name = "mba.mbn", "modem.mdt"' in blk, \
+              'FAIL: firmware-name is not the jasmine pair'
+          print('ok: modem node present, enabled, firmware names inherited from jasmine')
+          EOF
+
       - uses: actions/upload-artifact@v4
         with:
           name: wayne-dtb
