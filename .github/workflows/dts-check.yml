@@ -1,0 +1,52 @@
+name: DTS check
+
+# Builds one device tree file, nothing else. ~10 minutes, and it needs no
+# Alpine repository, so it keeps working when pmbootstrap builds are broken
+# upstream. Used to validate the wayne board file and the modem node.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'arch/arm64/boot/dts/qcom/sdm660*'
+      - 'arch/arm64/boot/dts/qcom/Makefile'
+      - '.github/workflows/dts-check.yml'
+
+jobs:
+  dtb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu bc bison flex \
+            libssl-dev device-tree-compiler python3
+          aarch64-linux-gnu-gcc --version | head -1
+
+      - name: Configure
+        run: make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
+
+      - name: Build the wayne device tree
+        run: |
+          /usr/bin/time -f 'dtb build: %e s' make -j"$(nproc)" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            qcom/sdm660-xiaomi-wayne.dtb
+          ls -l arch/arm64/boot/dts/qcom/sdm660-xiaomi-wayne.dtb
+
+      - name: What came out
+        run: |
+          dtc -I dtb -O dts arch/arm64/boot/dts/qcom/sdm660-xiaomi-wayne.dtb \
+            > wayne.dts
+          grep -E 'model|compatible' wayne.dts | head -5
+          echo '--- nodes:'
+          grep -cE '^\s+[a-z0-9@_-]+ \{' wayne.dts || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wayne-dtb
+          path: |
+            arch/arm64/boot/dts/qcom/sdm660-xiaomi-wayne.dtb
+            wayne.dts
