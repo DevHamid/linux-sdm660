@@ -21,3 +21,101 @@
 &wifi {
 	vdd-3.3-ch1-supply = <&vreg_l19a_3p3>;
 };
+
+/*
+ * Modem subsystem (MSS).
+ *
+ * The remoteproc driver in this tree already knows this SoC
+ * (qcom,sdm660-mss-pil with its own data block); what was missing is the
+ * platform description. Every address, size, interrupt and clock below is
+ * taken from the vendor device tree this phone shipped with:
+ *   LKGeek_sdm660, arch/arm64/boot/dts/vendor/qcom/sdm660.dtsi, node
+ *   pil_modem: qcom,mss@4080000 and the modem_fw/pil_mba carveouts.
+ *
+ * Deliberately disabled: the first boot of this port must not depend on the
+ * modem coming up. Flip to "okay" when there is a reason to test it.
+ */
+/ {
+	reserved-memory {
+		mpss_mem: mpss@8ac00000 {
+			reg = <0x0 0x8ac00000 0x0 0x7e00000>;
+			no-map;
+		};
+
+		mba_mem: mba@94800000 {
+			reg = <0x0 0x94800000 0x0 0x200000>;
+			no-map;
+		};
+	};
+
+	/* halt registers live inside the TCSR block; the driver wants offsets */
+	mss_halt: syscon@1f60000 {
+		compatible = "syscon";
+		reg = <0x0 0x01f60000 0x0 0x10000>;
+	};
+
+	smp2p-mss {
+		compatible = "qcom,smp2p";
+		qcom,smem = <435>, <428>;
+		interrupts = <GIC_SPI 451 IRQ_TYPE_EDGE_RISING>;
+		mboxes = <&apcs_glb 14>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <1>;
+
+		modem_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		modem_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	remoteproc_mss: remoteproc@4080000 {
+		compatible = "qcom,sdm660-mss-pil";
+		status = "disabled";
+
+		reg = <0x0 0x04080000 0x0 0x100>,
+		      <0x0 0x04180000 0x0 0x40>;
+		reg-names = "qdsp6", "rmb";
+		qcom,halt-regs = <&mss_halt 0x3000 0x5000 0x4000>;
+
+		interrupts-extended = <&intc GIC_SPI 448 IRQ_TYPE_EDGE_RISING>,
+				      <&modem_smp2p_in 0 IRQ_TYPE_EDGE_RISING>,
+				      <&modem_smp2p_in 1 IRQ_TYPE_EDGE_RISING>,
+				      <&modem_smp2p_in 2 IRQ_TYPE_EDGE_RISING>,
+				      <&modem_smp2p_in 3 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
+
+		clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>,
+			 <&gcc GCC_MSS_CFG_AHB_CLK>,
+			 <&gcc GCC_BIMC_MSS_Q6_AXI_CLK>,
+			 <&gcc GCC_BOOT_ROM_AHB_CLK>,
+			 <&gcc GPLL0_OUT_MSSCC>,
+			 <&gcc GCC_MSS_SNOC_AXI_CLK>,
+			 <&gcc GCC_MSS_MNOC_BIMC_AXI_CLK>,
+			 <&rpmcc RPM_SMD_QDSS_CLK>;
+		clock-names = "xo", "iface", "bus", "mem", "gpll0_mss",
+			      "snoc_axi", "mnoc_axi", "qdss";
+
+		power-domains = <&rpmpd RPMPD_VDDCX>, <&rpmpd RPMPD_VDDMX>;
+		memory-region = <&mpss_mem>, <&mba_mem>;
+
+		qcom,smem-states = <&modem_smp2p_out 0>;
+		qcom,smem-state-names = "stop";
+		qcom,ssctl-instance-id = <0x12>;
+		qcom,sysmon-id = <0>;
+		qcom,mem-protect-id = <0xf>;
+		qcom,firmware-name = "modem";
+
+		glink-edge {
+			interrupts = <GIC_SPI 452 IRQ_TYPE_EDGE_RISING>;
+			label = "modem";
+			mboxes = <&apcs_glb 15>;
+			qcom,remote-pid = <1>;
+		};
+	};
+};
