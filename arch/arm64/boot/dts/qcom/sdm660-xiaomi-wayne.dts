@@ -23,20 +23,13 @@
 };
 
 /*
- * The modem.
- *
- * The MSS node itself is already in sdm630.dtsi, with the vendor's own halt
- * offsets, carveouts, clocks, smp2p pair and glink edge - and status
- * "disabled", which no sdm660 board has ever changed. So this is not a driver
- * port: it is an enablement.
- *
- * The driver reads firmware-name TWICE (index 0 = MBA, the tiny boot loader
- * the modem runs first, index 1 = the main image) and refuses to probe if
- * either is missing, so both must be listed. The files are taken from the
- * phone's own modem-firmware partition; see MODEM.md.
+ * The modem. The jasmine DTS this file includes already enables the MSS node
+ * with these firmware names, so W carry them over unchanged: mba.mbn is the
+ * tiny boot loader the modem runs first, modem.mdt the main image (MDT
+ * metadata; the driver loads modem.b00.. in turn). No firmware is shipped by
+ * the kernel; the phone's own modem-firmware partition provides these files.
  */
 &remoteproc_mss {
-	firmware-name = "qcom/sdm660/wayne/mba.mbn",
-			"qcom/sdm660/wayne/modem.mbn";
+	firmware-name = "mba.mbn", "modem.mdt";
 	status = "okay";
 };
