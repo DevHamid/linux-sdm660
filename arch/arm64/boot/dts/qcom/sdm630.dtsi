@@ -63,7 +63,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x100>;
 			enable-method = "psci";
-			cpu-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+			power-domains = <&cpu_pd0>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1126>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_1>;
@@ -79,7 +80,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x101>;
 			enable-method = "psci";
-			cpu-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+			power-domains = <&cpu_pd1>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1126>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_1>;
@@ -90,7 +92,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x102>;
 			enable-method = "psci";
-			cpu-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+			power-domains = <&cpu_pd2>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1126>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_1>;
@@ -101,7 +104,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x103>;
 			enable-method = "psci";
-			cpu-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+			power-domains = <&cpu_pd3>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1126>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_1>;
@@ -112,7 +116,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x0>;
 			enable-method = "psci";
-			cpu-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+			power-domains = <&cpu_pd4>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1024>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_0>;
@@ -128,7 +133,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x1>;
 			enable-method = "psci";
-			cpu-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+			power-domains = <&cpu_pd5>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1024>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_0>;
@@ -139,7 +145,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x2>;
 			enable-method = "psci";
-			cpu-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+			power-domains = <&cpu_pd6>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1024>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_0>;
@@ -150,7 +157,8 @@
 			compatible = "arm,cortex-a53";
 			reg = <0x0 0x3>;
 			enable-method = "psci";
-			cpu-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+			power-domains = <&cpu_pd7>;
+			power-domain-names = "psci";
 			capacity-dmips-mhz = <1024>;
 			#cooling-cells = <2>;
 			next-level-cache = <&l2_0>;
@@ -235,6 +243,71 @@
 				local-timer-stop;
 			};
 		};
+
+		domain-idle-states {
+			/*
+			 * The cluster states. genpd requests them through the PSCI
+			 * power domain of the cluster once every CPU in it is in its
+			 * deepest state, so only a cluster's last running CPU ever
+			 * asks for one. Params use the vendor encoding,
+			 * is_reset << 30 | affinity level << 24 | L2 mode << 4 |
+			 * CPU mode, on top of CPU power collapse (0x40000003):
+			 * L2 dynamic retention (2), retention (3), power collapse (4).
+			 */
+			pwr_l2_dynret: cluster-sleep-0-0 {
+				compatible = "domain-idle-state";
+				idle-state-name = "pwr-l2-dynret";
+				arm,psci-suspend-param = <0x41000023>;
+				entry-latency-us = <360>;
+				exit-latency-us = <421>;
+				min-residency-us = <782>;
+			};
+
+			pwr_l2_ret: cluster-sleep-0-1 {
+				compatible = "domain-idle-state";
+				idle-state-name = "pwr-l2-ret";
+				arm,psci-suspend-param = <0x41000033>;
+				entry-latency-us = <405>;
+				exit-latency-us = <517>;
+				min-residency-us = <6129>;
+			};
+
+			pwr_l2_pc: cluster-sleep-0-2 {
+				compatible = "domain-idle-state";
+				idle-state-name = "pwr-l2-pc";
+				arm,psci-suspend-param = <0x41000043>;
+				entry-latency-us = <800>;
+				exit-latency-us = <2118>;
+				min-residency-us = <8078>;
+			};
+
+			perf_l2_dynret: cluster-sleep-1-0 {
+				compatible = "domain-idle-state";
+				idle-state-name = "perf-l2-dynret";
+				arm,psci-suspend-param = <0x41000023>;
+				entry-latency-us = <314>;
+				exit-latency-us = <345>;
+				min-residency-us = <660>;
+			};
+
+			perf_l2_ret: cluster-sleep-1-1 {
+				compatible = "domain-idle-state";
+				idle-state-name = "perf-l2-ret";
+				arm,psci-suspend-param = <0x41000033>;
+				entry-latency-us = <318>;
+				exit-latency-us = <419>;
+				min-residency-us = <7114>;
+			};
+
+			perf_l2_pc: cluster-sleep-1-2 {
+				compatible = "domain-idle-state";
+				idle-state-name = "perf-l2-pc";
+				arm,psci-suspend-param = <0x41000043>;
+				entry-latency-us = <640>;
+				exit-latency-us = <1654>;
+				min-residency-us = <8444>;
+			};
+		};
 	};
 
 	firmware {
@@ -276,6 +349,66 @@
 	psci {
 		compatible = "arm,psci-1.0";
 		method = "smc";
+
+		/* cpu@100-103: performance cluster (cpu-map cluster1) */
+		cpu_pd0: power-domain-cpu0 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd1>;
+			domain-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+		};
+
+		cpu_pd1: power-domain-cpu1 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd1>;
+			domain-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+		};
+
+		cpu_pd2: power-domain-cpu2 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd1>;
+			domain-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+		};
+
+		cpu_pd3: power-domain-cpu3 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd1>;
+			domain-idle-states = <&perf_cpu_sleep_0 &perf_cpu_sleep_1>;
+		};
+
+		/* cpu@0-3: power cluster (cpu-map cluster0) */
+		cpu_pd4: power-domain-cpu4 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd0>;
+			domain-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+		};
+
+		cpu_pd5: power-domain-cpu5 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd0>;
+			domain-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+		};
+
+		cpu_pd6: power-domain-cpu6 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd0>;
+			domain-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+		};
+
+		cpu_pd7: power-domain-cpu7 {
+			#power-domain-cells = <0>;
+			power-domains = <&cluster_pd0>;
+			domain-idle-states = <&pwr_cpu_sleep_0 &pwr_cpu_sleep_1>;
+		};
+
+		cluster_pd0: power-domain-cluster0 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&pwr_l2_dynret &pwr_l2_ret &pwr_l2_pc>;
+		};
+
+		cluster_pd1: power-domain-cluster1 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&perf_l2_dynret &perf_l2_ret &perf_l2_pc>;
+		};
 	};
 
 	rpm: remoteproc {
