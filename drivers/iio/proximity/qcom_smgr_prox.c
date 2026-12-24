@@ -27,6 +27,33 @@ static const struct iio_chan_spec qcom_smgr_prox_iio_channels[] = {
 				      BIT(IIO_CHAN_INFO_SAMP_FREQ)
 	},
 	{
+		/*
+		 * The ambient light reading of the same sensor. The LTR578
+		 * reports it as the SECONDARY data type of the same sensor ID
+		 * (0x28,0 is proximity and 0x28,1 is the ALS half), so it
+		 * arrives in the very report that carries the proximity value:
+		 * the sample is u32 values[3], and values[1] is the light
+		 * reading. Declaring it at scan_index 1 makes the record
+		 * proximity at offset 0, illuminance at offset 4, timestamp at
+		 * offset 8 - still 16 bytes, so a consumer that reads only the
+		 * proximity channel sees the same layout as before.
+		 *
+		 * IIO_LIGHT is the illuminance channel type (the core names it
+		 * in_illuminance_*). Only SCALE is offered: the value is
+		 * already in lux / SMGR_VALUE_DIV, which is what the default
+		 * case of qcom_smgr_iio_read_raw returns.
+		 */
+		.type = IIO_LIGHT,
+		.scan_index = 1,
+		.scan_type = {
+			.sign = 'u',
+			.realbits = 32,
+			.storagebits = 32,
+			.endianness = IIO_LE,
+		},
+		.info_mask_separate = BIT(IIO_CHAN_INFO_SCALE),
+	},
+	{
 		.type = IIO_TIMESTAMP,
 		.channel = -1,
 		.scan_index = 3,

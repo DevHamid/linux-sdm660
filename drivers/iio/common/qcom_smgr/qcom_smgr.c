@@ -205,9 +205,10 @@ static int qcom_smgr_request_single_sensor_info(struct qcom_smgr *smgr,
 	return 0;
 }
 
-static int qcom_smgr_request_buffering(struct qcom_smgr *smgr,
-				       struct qcom_smgr_sensor *sensor,
-				       bool enable)
+static int qcom_smgr_send_buffering_request(struct qcom_smgr *smgr,
+					    struct qcom_smgr_sensor *sensor,
+					    bool enable, u8 item_len,
+					    u16 sample_rate)
 {
 	struct sns_smgr_buffering_req req = {
 		/*
@@ -219,53 +220,28 @@ static int qcom_smgr_request_buffering(struct qcom_smgr *smgr,
 	};
 	struct sns_smgr_buffering_resp resp = {};
 	struct qmi_txn txn;
-	u16 sample_rate = 0;
+	u8 i;
 	int ret;
 
 	if (enable) {
 		req.action = SNS_SMGR_BUFFERING_ACTION_ADD;
 
-		/*
-		 * Report rate and sample rate can be configured separately.
-		 * The former is the rate at which buffering report indications
-		 * are sent, while the latter is the actual sample rate of the
-		 * sensor. If report rate is set lower than sample rate,
-		 * multiple samples can be bundled and sent in one report.
-		 * A report cannot have 0 samples, therefore report rate cannot
-		 * be higher than sample rate.
-		 *
-		 * Fow now we default to the maximum sample rate and set the
-		 * report rate such that every report contains only 1 sample.
-		 * This gives us the lowest latency.
-		 */
-		if (sensor->data_types[0].native_sample_rates)
-			sample_rate = sensor->data_types[0].native_sample_rates
-					[sensor->data_types[0]
-						 .native_sample_rate_count - 1];
-
-		/*
-		 * SMGR may support a lower maximum sample rate than natively
-		 * supported by the sensor.
-		 */
-		if (sample_rate == 0 ||
-		    sample_rate > sensor->data_types[0].max_sample_rate)
-			sample_rate = sensor->data_types[0].max_sample_rate;
-
 		req.report_rate = sample_rate * SMGR_REPORT_RATE_HZ;
 
-		req.item_len = 1;
-		req.items[0].sensor_id = sensor->id;
-		req.items[0].data_type = SNS_SMGR_DATA_TYPE_PRIMARY;
+		req.item_len = item_len;
+		for (i = 0; i < item_len; ++i) {
+			req.items[i].sensor_id = sensor->id;
+			req.items[i].data_type = i;
+			req.items[i].sampling_rate = sample_rate;
 
-		req.items[0].sampling_rate = sample_rate;
-
-		/*
-		 * Unknown fields set to values frequently seen in dumps and
-		 * known to be working (although many different random values
-		 * appear to not cause any trouble).
-		 */
-		req.items[0].val1 = 3;
-		req.items[0].val2 = 1;
+			/*
+			 * Unknown fields set to values frequently seen in dumps
+			 * and known to be working (although many different
+			 * random values appear to not cause any trouble).
+			 */
+			req.items[i].val1 = 3;
+			req.items[i].val2 = 1;
+		}
 	} else
 		req.action = SNS_SMGR_BUFFERING_ACTION_DELETE;
 
@@ -297,6 +273,79 @@ static int qcom_smgr_request_buffering(struct qcom_smgr *smgr,
 			resp.result);
 		return -EREMOTEIO;
 	}
+
+	return 0;
+}
+
+static int qcom_smgr_request_buffering(struct qcom_smgr *smgr,
+				       struct qcom_smgr_sensor *sensor,
+				       bool enable)
+{
+	u16 sample_rate = 0;
+	u8 item_len = 1;
+	int ret;
+
+	if (!enable)
+		return qcom_smgr_send_buffering_request(smgr, sensor, false, 0,
+							0);
+
+	/*
+	 * Report rate and sample rate can be configured separately.
+	 * The former is the rate at which buffering report indications
+	 * are sent, while the latter is the actual sample rate of the
+	 * sensor. If report rate is set lower than sample rate,
+	 * multiple samples can be bundled and sent in one report.
+	 * A report cannot have 0 samples, therefore report rate cannot
+	 * be higher than sample rate.
+	 *
+	 * Fow now we default to the maximum sample rate and set the
+	 * report rate such that every report contains only 1 sample.
+	 * This gives us the lowest latency.
+	 */
+	if (sensor->data_types[0].native_sample_rates)
+		sample_rate = sensor->data_types[0].native_sample_rates
+			      [sensor->data_types[0]
+			       .native_sample_rate_count - 1];
+
+	/*
+	 * SMGR may support a lower maximum sample rate than natively
+	 * supported by the sensor.
+	 */
+	if (sample_rate == 0 ||
+	    sample_rate > sensor->data_types[0].max_sample_rate)
+		sample_rate = sensor->data_types[0].max_sample_rate;
+
+	/*
+	 * Proximity and light are the two data types of ONE sensor: the
+	 * LTR578 answers with 0x28,0 and 0x28,1, and the ambient light
+	 * reading is the SECONDARY one. Ask for both, so the light value
+	 * arrives as a sample of its own instead of as a by-product of the
+	 * proximity request. Every other sensor keeps a single item: a
+	 * multi-axis sensor holds the axes of one data type in
+	 * values[0..2], so a second item would change what the sample
+	 * means.
+	 */
+	if (sensor->type == SNS_SMGR_SENSOR_TYPE_PROX_LIGHT &&
+	    sensor->data_type_count >= SNS_SMGR_DATA_TYPE_COUNT)
+		item_len = SNS_SMGR_DATA_TYPE_COUNT;
+
+	ret = qcom_smgr_send_buffering_request(smgr, sensor, true, item_len,
+					       sample_rate);
+	if (ret && item_len > 1) {
+		/*
+		 * The ADSP is free to refuse the second item. Fall back to the
+		 * primary alone: proximity keeps working, and the light
+		 * channel reports whatever the report carries at offset 4.
+		 */
+		dev_warn(smgr->dev,
+			 "Both data types failed: %d, retrying primary only\n",
+			 ret);
+		ret = qcom_smgr_send_buffering_request(smgr, sensor, true, 1,
+						       sample_rate);
+	}
+
+	if (ret)
+		return ret;
 
 	/* Keep track of requested sample rate */
 	sensor->data_types[0].cur_sample_rate = sample_rate;

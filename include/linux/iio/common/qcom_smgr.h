@@ -45,8 +45,9 @@ struct qcom_smgr_sensor {
 
 	u8 data_type_count;
 	/*
-	 * Only SNS_SMGR_DATA_TYPE_PRIMARY is used at the moment, but we store
-	 * SNS_SMGR_DATA_TYPE_SECONDARY when available as well for future use.
+	 * Indexed by enum qcom_smgr_data_type. SNS_SMGR_DATA_TYPE_SECONDARY is
+	 * filled in when the sensor has a second data type (the LTR578 reports
+	 * proximity as the primary and ambient light as the secondary one).
 	 */
 	struct qcom_smgr_data_type_item *data_types;
 
